@@ -1192,6 +1192,8 @@
     text-align:center;
     white-space:nowrap;
   }
+  /* 「手牌オープン中」：「リプレイ検証中」(赤)と見分けられるよう金色にする */
+  .verify-status.open-hands-status{ color:var(--gold); }
 
   .call-prompt{
     display:flex;
@@ -1754,6 +1756,8 @@
                         <!-- 検証(リピート)モード中だけ出す注記。ボタンは持たない表示専用。
                              操作用の「リプレイ」「次へ」ボタンは右上の#resultActions側にある -->
                         <div class="verify-status" id="verifyBanner" style="display:none;">リプレイ検証中</div>
+                        <!-- リプレイを手牌オープンで打っている間だけ出す(「リプレイ検証中」のすぐ下) -->
+                        <div class="verify-status open-hands-status" id="openHandsBanner" style="display:none;">手牌オープン中</div>
                       </div>
                     </div>
                   </div>
@@ -5805,6 +5809,8 @@
   function updateVerifyBanner(){
     const banner = document.getElementById("verifyBanner");
     if(banner) banner.style.display = verifyMode ? "" : "none";
+    const openBanner = document.getElementById("openHandsBanner");
+    if(openBanner) openBanner.style.display = cpuHandsShownOpen() ? "" : "none";
   }
 
   // 結果表示の枠(#resultBox)の外側・下に常設した操作ボタン2つ(#repeatBtn/#nextKyokuBtn)を、
@@ -5929,6 +5935,7 @@
     if(!verifyMode) return;
     replayOpenHands = !replayOpenHands;
     updateOpenHandsToggle();
+    updateVerifyBanner();
     if(!gameEnded) activeSeats(["top", "left", "right"]).forEach(renderCpuHandBacks);
   }
   // 結果画面の「リプレイ」(open:false＝伏せ)・「リプレイ（手牌オープン）」(open:true)
