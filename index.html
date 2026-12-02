@@ -3751,6 +3751,8 @@
   function renderCpuHandBacks(name){
     // オープンリーチ中のCPUは、手牌を公開しているので表向きで並べる(万能も「万能」の表で出す)
     if(openRiichiDeclared[name]){ renderCpuHandFaces(name); return; }
+    // リプレイの「手牌オープン」中は、伏せ牌の代わりに表向きで並べる(並び・向き・ツモ牌の位置は終局時の公開と同じ)
+    if(cpuHandsShownOpen()){ renderCpuHandFaces(name); return; }
     const el = cpuHandElByName[name];
     el.innerHTML = "";
     const hasDrawn = !!lastDrawnCpu[name];
@@ -3918,7 +3920,9 @@
     const others = (name === "right") ? sortedOthers.slice().reverse() : sortedOthers;
 
     const { doraKey, riichiDoraKey } = currentDoraKeys();
-    const atariKeys = otherSeatsWaitKeys(name); // このseat以外の待ち牌一覧（renderCpuHandFacesは終局時にしか呼ばれない）
+    // このseat以外の待ち牌一覧（終局時の公開・オープンリーチ用）。リプレイの「手牌オープン」で局の途中に見せる時は、
+    // 牌面だけを見せるため光らせない(空のSet)
+    const atariKeys = (cpuHandsShownOpen() && !gameEnded && !openRiichiDeclared[name]) ? new Set() : otherSeatsWaitKeys(name);
     function makeFace(t){
       const d = tileEl(t.suit, t.num, tileClass(t.suit, t.num), t.red, t);
       applyHandDoraHighlight(d, t, doraKey, riichiDoraKey); // 流局・和了で手牌を公開する時も色分けする
@@ -5555,6 +5559,12 @@
   // ▼マークが付き、一度trueになったら「自分モード」として以後は一切マークを付けない
   // （既に付いていたぶんも含めて消える。onDiscardMyTile/renderDiscardが参照する）
   let verifyDiverged = false;
+  // リプレイ(検証)を「手牌オープン」で打っているか。trueの間だけ、他家(CPU)の手牌を表向きに並べる(renderCpuHandBacks)。
+  // 見た目だけの切り替えで、CPUの思考・打牌・鳴き判断や乱数(cpuRandom)には一切関わらない。
+  // 本番の対局では使わない：verifyModeがfalseなら値に関わらず伏せる(cpuHandsShownOpen)。次局へ・新しい半荘へは
+  // ページの読み直しで、ホームへ戻る時もfalseに戻す。保存(sessionStorage)もしない
+  let replayOpenHands = false;
+  function cpuHandsShownOpen(){ return verifyMode && replayOpenHands && !DUP_SIM; }
 
   // 「リプレイ」「次へ」はいつでも(対局の途中でも)押せる仕様のため、押された瞬間に
   // 丸ごと状態を入れ替える(applyGameStateSnapshot)ことがある。その際、既に仕掛かっている
@@ -5885,6 +5895,7 @@
   // 反映される前提のため)。仕掛かり中のCPU自動進行タイマーはturnGenerationを進めて無効化する
   function goHome(){
     turnGeneration++;
+    replayOpenHands = false; // リプレイの手牌オープンは持ち越さない
     clearMatchState();
     clearSelectedRuleId();
     const actions = document.getElementById("resultActions");
@@ -5956,6 +5967,7 @@
     const real = realStateBeforeVerify;
     const next = real.nextMatchState;
     verifyMode = false;
+    replayOpenHands = false; // 本番に戻るので、手牌オープンは必ず伏せに戻す
     realStateBeforeVerify = null;
     saveMatchState(buildNextMatchState(next, real.scores, real.riichiSticks, real.chips));
     location.reload();
