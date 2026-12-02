@@ -1031,6 +1031,15 @@
     background:transparent;
     border:1px solid rgba(243,239,227,0.5);
   }
+  /* 「リプレイ（手牌オープン）」：スマホ縦・スマホ横だけ短い「オープン」を出す(下の@media) */
+  .result-actions .repeat-open-btn .ro-short{ display:none; }
+  @media (orientation: portrait) and (max-width: 600px), (orientation: landscape) and (max-height: 500px){
+    .result-actions .repeat-open-btn .ro-long{ display:none; }
+    .result-actions .repeat-open-btn .ro-short{ display:inline; }
+    /* スマホではボタン行が卓の上に重なるので、縁取りだけのボタンにも暗い下地を付け、下の牌が透けて文字が読みにくくならないようにする
+       (左上の局の枠と同じ下地) */
+    .result-actions .repeat-btn, .result-actions .home-btn{ background:rgba(5,20,12,0.97); }
+  }
   /* スマホ縦だけの「卓をチェック」とその間の小さなボタン3つ。PC・横向きでは出さない(出し方は縦向きの@media側) */
   .table-check-btn, .table-check-bar{ display:none; }
   /* ザンリーグの結果パネルの「チップ」の行 */
@@ -1491,6 +1500,9 @@
     .top-left-info .dora-label{ font-size:11px; }
     /* 操作ボタン行(リピート・次局へ等)は帯の高さを変えないよう、帯のすぐ下に浮かせる */
     .top-left-stack .result-actions{ position:absolute; top:calc(100% + 4px); left:0; }
+    /* ボタンの文字は折り返さず、幅に入りきらない時はボタンごと2段目に回す(流局など、ボタン4つが並ぶ時) */
+    .top-left-stack .result-actions{ flex-wrap:wrap; row-gap:6px; width:max-content; max-width:calc(100vw - 2 * clamp(4px, 1dvw, 10px)); }
+    .top-left-stack .result-actions button{ white-space:nowrap; }
     /* 複式MCR：上の帯には局・供託・ドラを出さない(局は中央の箱、供託・ドラは無い)ので、4チームの略称・順位・累計IMPを横1列に並べる */
     html.duplicate-rule .top-left-info .round-kyotaku-row{ display:none; }
     .dup-team-board{ display:none; }
@@ -1565,9 +1577,11 @@
     .pr-btns{ display:flex; flex-direction:column; align-items:center; margin-top:12px; }
     .pr-ok{ width:100%; height:52px; font-size:20px; font-weight:bold; color:#052014; background:var(--gold); border:none; border-radius:10px; box-shadow:0 3px 0 rgba(0,0,0,0.35); }
     .pr-repeat{ margin-top:22px; width:70%; height:44px; font-size:15px; font-weight:bold; color:var(--gold); background:transparent; border:1px solid var(--gold); border-radius:10px; }
+    .pr-repeat.pr-repeat-open{ margin-top:10px; width:86%; } /* 「この局をリプレイ」のすぐ下。文字が長いぶん少し広くする */
     /* 帯の下に残る「ホームページに戻る」を結果の枠で隠さないよう、そのぶん枠を下げる */
     .result-stack:has(#resultBox:not([style*="none"]) .pr-ok){ padding-top:92px; }
     .board:has(#resultBox:not([style*="none"]) .pr-ok) #repeatBtn,
+    .board:has(#resultBox:not([style*="none"]) .pr-ok) #repeatOpenBtn,
     .board:has(#resultBox:not([style*="none"]) .pr-ok) #nextKyokuBtn,
     .board:has(#resultBox:not([style*="none"]) .pr-ok) #yameBtn{ display:none; }
     /* 「やめる」(トップの時だけのアガリやめ・聴牌やめ)は「続ける」と見分けやすい縁取りにして、間をあける */
@@ -1772,6 +1786,10 @@
          結果表示中も、#finalOverlayに隠れずここに表示され続けるので、最後の局もリピートできる -->
     <div class="result-actions" id="resultActions" style="display:none;">
       <button type="button" class="repeat-btn" id="repeatBtn"></button>
+      <!-- 他家(CPU全員)の手牌を表向きにしてリプレイする。結果画面(本番)だけ出し、リプレイ中は出さない
+           (リプレイ中の「リプレイ」はその時のモードを引き継ぐ) -->
+      <!-- スマホ縦・スマホ横はボタン行が入りきらないので、短く「オープン」と出す(「卓をチェック」の小さなボタンと同じ言い方) -->
+      <button type="button" class="repeat-btn repeat-open-btn" id="repeatOpenBtn" style="display:none;" title="リプレイ（手牌オープン）"><span class="ro-long">リプレイ（手牌オープン）</span><span class="ro-short">オープン</span></button>
       <button type="button" class="yame-btn" id="yameBtn" style="display:none;">やめる</button>
       <button type="button" class="next-kyoku-btn" id="nextKyokuBtn"></button>
       <button type="button" class="home-btn" id="homeBtn">ホームページに戻る</button>
@@ -1780,6 +1798,7 @@
     <div class="table-check-bar" id="tableCheckBar">
       <button type="button" class="back-btn" id="tableCheckBackBtn">結果に戻る</button>
       <button type="button" class="repeat-btn" id="tableCheckRepeatBtn">リプレイ</button>
+      <button type="button" class="repeat-btn" id="tableCheckRepeatOpenBtn" style="display:none;">オープン</button>
       <button type="button" class="next-kyoku-btn" id="tableCheckNextBtn">次局へ</button>
     </div>
   </div>
@@ -5785,7 +5804,8 @@
     const repeatBtn = document.getElementById("repeatBtn");
     const nextBtn = document.getElementById("nextKyokuBtn");
     repeatBtn.textContent = "リプレイ";
-    repeatBtn.onclick = enterVerifyMode;
+    repeatBtn.onclick = () => startReplay(false);
+    showRepeatOpenBtn(true);
     nextBtn.textContent = onYame ? "続ける" : "次局へ";
     nextBtn.onclick = () => goToNextKyoku(next);
     setPortraitOkLabel("次局へ");
@@ -5823,7 +5843,9 @@
     const repeatBtn = document.getElementById("repeatBtn");
     const nextBtn = document.getElementById("nextKyokuBtn");
     repeatBtn.textContent = "リプレイ";
-    repeatBtn.onclick = enterVerifyMode; // 対局の途中でも押した瞬間にもう一度配牌直後からやり直す
+    // 対局の途中でも押した瞬間にもう一度配牌直後からやり直す。伏せ／手牌オープンは、その時のモードを引き継ぐ
+    repeatBtn.onclick = () => enterVerifyMode();
+    showRepeatOpenBtn(false);
     showYameChoice(null);
     nextBtn.textContent = "次へ";
     nextBtn.onclick = advanceFromVerifyToNextKyoku; // 対局の途中でも押した瞬間に検証を打ち切り次局へ進む
@@ -5849,7 +5871,8 @@
     const repeatBtn = document.getElementById("repeatBtn");
     const nextBtn = document.getElementById("nextKyokuBtn");
     repeatBtn.textContent = "リプレイ";
-    repeatBtn.onclick = enterVerifyMode;
+    repeatBtn.onclick = () => startReplay(false);
+    showRepeatOpenBtn(true);
     nextBtn.textContent = "新しい半荘へ";
     nextBtn.onclick = () => location.reload();
     setPortraitOkLabel("新しい半荘へ");
@@ -5862,6 +5885,19 @@
       homeBtn.onclick = goHome;
     }
     actions.style.display = "flex";
+  }
+  // 「リプレイ（手牌オープン）」のボタンを出す・隠す。出すのは本番の結果画面だけ
+  function showRepeatOpenBtn(show){
+    const btn = document.getElementById("repeatOpenBtn");
+    if(!btn) return;
+    btn.style.display = show ? "" : "none";
+    btn.onclick = show ? () => startReplay(true) : null;
+  }
+  // 結果画面の「リプレイ」(open:false＝伏せ)・「リプレイ（手牌オープン）」(open:true)
+  function startReplay(open){
+    if(!handStartSnapshot) return;
+    replayOpenHands = !!open;
+    enterVerifyMode();
   }
   // 「やめる」のボタンと結果の枠の一言を出す(onYameがnullなら消す)
   function showYameChoice(onYame){
@@ -5900,6 +5936,7 @@
     clearSelectedRuleId();
     const actions = document.getElementById("resultActions");
     if(actions) actions.style.display = "none";
+    showRepeatOpenBtn(false);
     const titleScreen = document.getElementById("titleScreen");
     if(titleScreen) titleScreen.style.display = "flex";
     runMonthlyStatsBatch(); // リロードせずに表紙を出す経路なので、ここでも集計し直す
@@ -10337,6 +10374,8 @@
       const repeatBtn = document.getElementById("repeatBtn");
       const nextBtn = document.getElementById("nextKyokuBtn");
       document.getElementById("tableCheckRepeatBtn").textContent = repeatBtn.textContent;
+      const openBtn = document.getElementById("repeatOpenBtn");
+      document.getElementById("tableCheckRepeatOpenBtn").style.display = (openBtn && openBtn.style.display !== "none") ? "" : "none";
       const peekNext = document.getElementById("tableCheckNextBtn");
       peekNext.textContent = nextBtn.textContent;
       peekNext.style.display = nextBtn.style.display === "none" ? "none" : "";
@@ -10346,6 +10385,7 @@
   (function initTableCheckBar(){
     document.getElementById("tableCheckBackBtn").onclick = () => setTablePeek(false);
     document.getElementById("tableCheckRepeatBtn").onclick = () => { setTablePeek(false); document.getElementById("repeatBtn").click(); };
+    document.getElementById("tableCheckRepeatOpenBtn").onclick = () => { setTablePeek(false); document.getElementById("repeatOpenBtn").click(); };
     document.getElementById("tableCheckNextBtn").onclick = () => { setTablePeek(false); document.getElementById("nextKyokuBtn").click(); };
   })();
 
@@ -10620,12 +10660,15 @@
       `<div class="pr-yaku">${rows}${sumRow}</div>` + (chipEl ? chipEl.outerHTML : "") +
       `<div class="pr-players">${players}</div>` +
       `<div class="pr-btns"><button type="button" class="pr-ok">${portraitOkLabel()}</button>` +
-      `<button type="button" class="pr-repeat">この局をリプレイ</button></div>`;
+      `<button type="button" class="pr-repeat">この局をリプレイ</button>` +
+      (verifyMode ? "" : `<button type="button" class="pr-repeat pr-repeat-open">この局をリプレイ（手牌オープン）</button>`) + `</div>`;
     // 「次局へ/新しい半荘へ」「この局をリプレイ」は、帯の下の操作ボタン(次局へ/次へ/新しい半荘へ・リプレイ)を
     // 押したのと同じ動きにする（ボタンの中身はshowNormal/Verify/FinalResultActionsが場面ごとに切り替える）。
     // 帯の下の同じ2つは、この表示が出ている間だけCSSで隠す
     box.querySelector(".pr-ok").onclick = () => document.getElementById("nextKyokuBtn").click();
     box.querySelector(".pr-repeat").onclick = () => document.getElementById("repeatBtn").click();
+    const prRepeatOpen = box.querySelector(".pr-repeat-open");
+    if(prRepeatOpen) prRepeatOpen.onclick = () => document.getElementById("repeatOpenBtn").click();
   }
 
   // ダブロン用：和了者ごとにbuildYakuRowsで縦に積み、供託・本場・不足時の注記は
