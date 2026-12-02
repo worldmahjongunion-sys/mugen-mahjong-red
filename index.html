@@ -2217,6 +2217,21 @@
     if(DUP_SIM) return;
     try { sessionStorage.removeItem(MATCH_STATE_KEY); } catch(e){}
   }
+  // 牌をまぜる音(洗牌)は、次の局へ進むボタンを押した時だけ鳴らす。押した時に印を残してからリロードし、
+  // 読み込んだ直後に印があれば1回鳴らして印を消す。表紙からの開始・F5の読み直しでは印が無いので鳴らない
+  const SHUFFLE_ON_LOAD_KEY = "mugenMahjongRedShuffleOnLoad";
+  function markShuffleOnNextLoad(){
+    if(DUP_SIM) return;
+    try { sessionStorage.setItem(SHUFFLE_ON_LOAD_KEY, "1"); } catch(e){}
+  }
+  function takeShuffleOnLoad(){
+    if(DUP_SIM) return false; // 裏卓は印を読まない(親のタブの印を消さない)
+    try {
+      const marked = sessionStorage.getItem(SHUFFLE_ON_LOAD_KEY) === "1";
+      sessionStorage.removeItem(SHUFFLE_ON_LOAD_KEY);
+      return marked;
+    } catch(e){ return false; }
+  }
   // ==================== 新しい半荘を始めるたびの自分の開始風サイクル ====================
   // 「毎回起家スタート」ではなく、新しい半荘を始めるたびに自分(bottom)の開始風を
   // 起家(東)→南家→西家→北家→(起家に戻る)の順でずらしていく。日をまたいでも
@@ -6008,6 +6023,7 @@
   function goToNextKyoku(next){
     if(duplicateSimsPending()){ updateDuplicateWaitUI(); return; } // 複式MCR：3卓の結果がそろうまで進まない
     saveMatchState(buildNextMatchState(next, scores, riichiSticks, chips));
+    markShuffleOnNextLoad(); // 次の局で牌をまぜる音を鳴らす
     location.reload();
   }
 
@@ -6070,6 +6086,7 @@
     replayOpenHands = false; // 本番に戻るので、手牌オープンは必ず伏せに戻す
     realStateBeforeVerify = null;
     saveMatchState(buildNextMatchState(next, real.scores, real.riichiSticks, real.chips));
+    markShuffleOnNextLoad(); // 本番の次の局で牌をまぜる音を鳴らす
     location.reload();
   }
 
@@ -9684,7 +9701,7 @@
     callTsumo: "sounds/call-tsumo.ogg",    // 「ツモ」ボイス
     callPei: "sounds/call-pei.ogg",        // 「ペーなのだ！」ボイス(北を抜いた時。VOICEVOXのずんだもん(ノーマル・初期設定)で作り、ほかの発声と同じ大きさにそろえた)
     callNukidora: "sounds/call-nukidora.ogg", // 「ぬきどらなのだ！」ボイス(ザンリーグで花牌を抜いた時。作り方・大きさは「ペーなのだ！」と同じ)
-    shuffle: "sounds/sfx-shuffle.ogg",     // 牌をまぜる音（新しい局の開始＝ページ読込のたび、配牌後に1回）
+    shuffle: "sounds/sfx-shuffle.ogg",     // 牌をまぜる音（次の局へ進むボタンで局が始まった時だけ、配牌後に1回。takeShuffleOnLoad）
     points: ["sounds/sfx-points-1.ogg", "sounds/sfx-points-2.ogg", "sounds/sfx-points-3.ogg"] // 点棒を置く音（3種からランダム）
   };
   function playSfx(url, volume){
@@ -11362,7 +11379,8 @@
   updateKyotakuDisplay();
   renderMatchHeader();
   showSeatChangeNotice();
-  playSfx(SFX.shuffle); // 新しい局の開始（ページ読込）ごとに牌をまぜる音を1回鳴らす
+  // 牌をまぜる音は、次の局へ進むボタンで来た時だけ1回鳴らす(表紙からの開始・F5の読み直し・リプレイでは鳴らさない)
+  if(takeShuffleOnLoad()) playSfx(SFX.shuffle);
   if(dealtFlowerPulled) playNukidoraVoice(); // 配牌で花牌を抜いた時は、何枚抜いても1回だけ
   announceKyokuMilestone(); // 裏入・ラス前・オーラスのセリフ（honba===0で該当局の最初の1回だけ）
 
