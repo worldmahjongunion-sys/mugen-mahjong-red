@@ -1051,6 +1051,13 @@
        (左上の局の枠と同じ下地) */
     .result-actions .repeat-btn, .result-actions .home-btn{ background:rgba(5,20,12,0.97); }
   }
+  /* スマホ横：リプレイ中の伏せ⇔オープンの切り替えは、ボタン行の2段目の左端に置く(1段目に並べると左側の席の手牌に重なるため。
+     「リプレイ」の下は卓の外の空いた所)。::beforeを改行の代わりにして、切り替えだけを次の段へ送る */
+  @media (orientation: landscape) and (max-height: 500px){
+    .result-actions:has(> .open-hands-toggle:not([style*="none"])){ flex-wrap:wrap; row-gap:6px; }
+    .result-actions:has(> .open-hands-toggle:not([style*="none"]))::before{ content:""; flex-basis:100%; order:50; height:0; }
+    .result-actions .open-hands-toggle{ order:99; align-self:flex-start; }
+  }
   /* スマホ縦だけの「卓をチェック」とその間の小さなボタン3つ。PC・横向きでは出さない(出し方は縦向きの@media側) */
   .table-check-btn, .table-check-bar{ display:none; }
   /* ザンリーグの結果パネルの「チップ」の行 */
@@ -3958,7 +3965,8 @@
     const { doraKey, riichiDoraKey } = currentDoraKeys();
     // このseat以外の待ち牌一覧（終局時の公開・オープンリーチ用）。リプレイの「手牌オープン」で局の途中に見せる時は、
     // 牌面だけを見せるため光らせない(空のSet)
-    const atariKeys = (cpuHandsShownOpen() && !gameEnded && !openRiichiDeclared[name]) ? new Set() : otherSeatsWaitKeys(name);
+    const replayMidHandOpen = cpuHandsShownOpen() && !gameEnded && !openRiichiDeclared[name];
+    const atariKeys = replayMidHandOpen ? new Set() : otherSeatsWaitKeys(name);
     function makeFace(t){
       const d = tileEl(t.suit, t.num, tileClass(t.suit, t.num), t.red, t);
       applyHandDoraHighlight(d, t, doraKey, riichiDoraKey); // 流局・和了で手牌を公開する時も色分けする
@@ -3967,7 +3975,13 @@
       return d;
     }
 
-    const drawnEl = drawn ? makeFace(drawn) : null;
+    let drawnEl = drawn ? makeFace(drawn) : null;
+    // リプレイの手牌オープン(局の途中)は、伏せの並び(renderCpuHandBacks)と同じく、ツモっていない間もツモ牌の場所を空けておく
+    // (空けないと、CPUがツモるたびに手牌が半牌ぶん左右に動く)。終局時の公開・オープンリーチは今までどおり
+    if(!drawnEl && replayMidHandOpen && others.length){
+      drawnEl = makeFace(others[0]);
+      drawnEl.style.visibility = "hidden";
+    }
     if(drawnEl) drawnEl.classList.add("drawn");
     // オールマイティー牌(万能)：自分の手牌と同じく、手牌の端のツモ枠の隣に置く
     let almightyEl = null;
@@ -5937,6 +5951,9 @@
     updateOpenHandsToggle();
     updateVerifyBanner();
     if(!gameEnded) activeSeats(["top", "left", "right"]).forEach(renderCpuHandBacks);
+    // 表向きの手牌は伏せ(細い帯)より厚く、「手牌オープン中」の行も増えるので、卓が画面に収まる牌の大きさを測り直す
+    // (リプレイを始める時(enterVerifyMode)と同じ。伏せに戻すと元の大きさに戻る)
+    fitTileSize();
   }
   // 結果画面の「リプレイ」(open:false＝伏せ)・「リプレイ（手牌オープン）」(open:true)
   function startReplay(open){
