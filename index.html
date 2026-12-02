@@ -2217,7 +2217,7 @@
     if(DUP_SIM) return;
     try { sessionStorage.removeItem(MATCH_STATE_KEY); } catch(e){}
   }
-  // 牌をまぜる音(洗牌)は、次の局へ進むボタンを押した時だけ鳴らす。押した時に印を残してからリロードし、
+  // 牌をまぜる音(洗牌)は、次の局へ進むボタン(「新しい半荘へ」も含む)を押した時だけ鳴らす。押した時に印を残してからリロードし、
   // 読み込んだ直後に印があれば1回鳴らして印を消す。表紙からの開始・F5の読み直しでは印が無いので鳴らない
   const SHUFFLE_ON_LOAD_KEY = "mugenMahjongRedShuffleOnLoad";
   function markShuffleOnNextLoad(){
@@ -5923,7 +5923,7 @@
     repeatBtn.onclick = () => startReplay(false);
     showRepeatOpenBtn(true);
     nextBtn.textContent = "新しい半荘へ";
-    nextBtn.onclick = () => location.reload();
+    nextBtn.onclick = () => { markShuffleOnNextLoad(); location.reload(); }; // 新しい半荘の最初の局でも牌をまぜる音を鳴らす
     setPortraitOkLabel("新しい半荘へ");
     showYameChoice(null);
     nextBtn.style.display = "";
@@ -6075,6 +6075,7 @@
   // そのまま使う。検証中に変化した持ち点等はあくまで検証専用の値なので一切参照しない
   function advanceFromVerifyToNextKyoku(){
     if(!realStateBeforeVerify || !realStateBeforeVerify.nextMatchState){
+      markShuffleOnNextLoad(); // オーラスのリプレイ中の「次へ」は新しい半荘へ進むので、「新しい半荘へ」と同じく鳴らす
       location.reload();
       return;
     }
@@ -11379,7 +11380,7 @@
   updateKyotakuDisplay();
   renderMatchHeader();
   showSeatChangeNotice();
-  // 牌をまぜる音は、次の局へ進むボタンで来た時だけ1回鳴らす(表紙からの開始・F5の読み直し・リプレイでは鳴らさない)
+  // 牌をまぜる音は、次の局へ進むボタン(「新しい半荘へ」も含む)で来た時だけ1回鳴らす(表紙からの開始・F5の読み直し・リプレイでは鳴らさない)
   if(takeShuffleOnLoad()) playSfx(SFX.shuffle);
   if(dealtFlowerPulled) playNukidoraVoice(); // 配牌で花牌を抜いた時は、何枚抜いても1回だけ
   announceKyokuMilestone(); // 裏入・ラス前・オーラスのセリフ（honba===0で該当局の最初の1回だけ）
