@@ -1031,6 +1031,17 @@
     background:transparent;
     border:1px solid rgba(243,239,227,0.5);
   }
+  /* リプレイ中の手牌の伏せ⇔オープンの切り替え。ほかのボタンより小さく、点線の縁取りにして操作の種類を分ける。
+     オープン中(aria-pressed="true")は金の下地で「開いている」ことが分かるようにする */
+  .result-actions .open-hands-toggle{
+    padding:0.3em 0.8em;
+    font-size:11px;
+    align-self:center;
+    color:var(--gold);
+    background:rgba(5,20,12,0.97);
+    border:1px dashed var(--gold);
+  }
+  .result-actions .open-hands-toggle[aria-pressed="true"]{ background:rgba(216,180,90,0.22); border-style:solid; }
   /* 「リプレイ（手牌オープン）」：スマホ縦・スマホ横だけ短い「オープン」を出す(下の@media) */
   .result-actions .repeat-open-btn .ro-short{ display:none; }
   @media (orientation: portrait) and (max-width: 600px), (orientation: landscape) and (max-height: 500px){
@@ -1790,6 +1801,8 @@
            (リプレイ中の「リプレイ」はその時のモードを引き継ぐ) -->
       <!-- スマホ縦・スマホ横はボタン行が入りきらないので、短く「オープン」と出す(「卓をチェック」の小さなボタンと同じ言い方) -->
       <button type="button" class="repeat-btn repeat-open-btn" id="repeatOpenBtn" style="display:none;" title="リプレイ（手牌オープン）"><span class="ro-long">リプレイ（手牌オープン）</span><span class="ro-short">オープン</span></button>
+      <!-- リプレイ中だけ出す、他家の手牌の伏せ⇔オープンの切り替え。局は途中のまま続く -->
+      <button type="button" class="open-hands-toggle" id="openHandsToggleBtn" style="display:none;" aria-pressed="false"></button>
       <button type="button" class="yame-btn" id="yameBtn" style="display:none;">やめる</button>
       <button type="button" class="next-kyoku-btn" id="nextKyokuBtn"></button>
       <button type="button" class="home-btn" id="homeBtn">ホームページに戻る</button>
@@ -5846,6 +5859,7 @@
     // 対局の途中でも押した瞬間にもう一度配牌直後からやり直す。伏せ／手牌オープンは、その時のモードを引き継ぐ
     repeatBtn.onclick = () => enterVerifyMode();
     showRepeatOpenBtn(false);
+    showOpenHandsToggle(true);
     showYameChoice(null);
     nextBtn.textContent = "次へ";
     nextBtn.onclick = advanceFromVerifyToNextKyoku; // 対局の途中でも押した瞬間に検証を打ち切り次局へ進む
@@ -5886,12 +5900,36 @@
     }
     actions.style.display = "flex";
   }
-  // 「リプレイ（手牌オープン）」のボタンを出す・隠す。出すのは本番の結果画面だけ
+  // 「リプレイ（手牌オープン）」のボタンを出す・隠す。出すのは本番の結果画面だけ。
+  // リプレイ中の伏せ⇔オープンの切り替えは、その逆でリプレイ中だけ出す
   function showRepeatOpenBtn(show){
     const btn = document.getElementById("repeatOpenBtn");
     if(!btn) return;
     btn.style.display = show ? "" : "none";
     btn.onclick = show ? () => startReplay(true) : null;
+    if(show) showOpenHandsToggle(false);
+  }
+  function showOpenHandsToggle(show){
+    const btn = document.getElementById("openHandsToggleBtn");
+    if(!btn) return;
+    btn.style.display = show ? "" : "none";
+    btn.onclick = show ? toggleReplayOpenHands : null;
+    updateOpenHandsToggle();
+  }
+  function updateOpenHandsToggle(){
+    const btn = document.getElementById("openHandsToggleBtn");
+    if(!btn) return;
+    btn.textContent = replayOpenHands ? "手牌を伏せる" : "手牌を開く";
+    btn.setAttribute("aria-pressed", replayOpenHands ? "true" : "false");
+  }
+  // リプレイ中に、他家の手牌の伏せ⇔オープンを切り替える(局は途中のまま続く)。見た目だけを描き直し、
+  // 手番・タイマー・CPUの判断・乱数には触れない。リプレイの局が終わった後(gameEnded)は、終局時の公開で
+  // もう全員表向きなので描き直さない(次の「リプレイ」に引き継ぐモードだけが変わる)
+  function toggleReplayOpenHands(){
+    if(!verifyMode) return;
+    replayOpenHands = !replayOpenHands;
+    updateOpenHandsToggle();
+    if(!gameEnded) activeSeats(["top", "left", "right"]).forEach(renderCpuHandBacks);
   }
   // 結果画面の「リプレイ」(open:false＝伏せ)・「リプレイ（手牌オープン）」(open:true)
   function startReplay(open){
@@ -5937,6 +5975,7 @@
     const actions = document.getElementById("resultActions");
     if(actions) actions.style.display = "none";
     showRepeatOpenBtn(false);
+    showOpenHandsToggle(false);
     const titleScreen = document.getElementById("titleScreen");
     if(titleScreen) titleScreen.style.display = "flex";
     runMonthlyStatsBatch(); // リロードせずに表紙を出す経路なので、ここでも集計し直す
