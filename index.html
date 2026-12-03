@@ -9705,8 +9705,15 @@
     shuffle: "sounds/sfx-shuffle.ogg",     // 牌をまぜる音（次の局へ進むボタンで局が始まった時だけ、配牌後に1回。takeShuffleOnLoad）
     points: ["sounds/sfx-points-1.ogg", "sounds/sfx-points-2.ogg", "sounds/sfx-points-3.ogg"] // 点棒を置く音（3種からランダム）
   };
+  // 表紙(#titleScreen)が出ている間は音を出さない。表紙の裏では選択待ちのダミーの局が組み立てられて動き出す
+  // (親が自分ならツモ、CPUならCPUのツモ・打牌が自分の番まで進む)ため、そのままだと表紙を開いただけでツモ音などが鳴る
+  function titleScreenShown(){
+    const t = document.getElementById("titleScreen");
+    return !!t && getComputedStyle(t).display !== "none";
+  }
   function playSfx(url, volume){
     if(!url || DUP_SIM) return; // 裏卓は音を出さない
+    if(titleScreenShown()) return; // 表紙の裏のダミーの局の音は鳴らさない
     try {
       const audio = new Audio(url);
       if(typeof volume === "number") audio.volume = Math.min(1, Math.max(0, volume));
@@ -9717,6 +9724,7 @@
   // 「ツモ」「ロン」の音声ファイルを鳴らす
   function playWinCall(isTsumo){
     if(DUP_SIM) return; // 裏卓は和了の発声をしない
+    if(titleScreenShown()) return; // 表紙の裏のダミーの局では発声しない
     const file = isTsumo ? SFX.callTsumo : SFX.callRon;
     const speech = ruleConfig.winCallSpeech;
     if(speech) speakWinCall(speech, speech.noFileFallback ? () => {} : () => playSfx(file));
