@@ -2242,8 +2242,9 @@
   const START_WIND_DEALER_CYCLE = ["bottom", "left", "top", "right"];
   const START_WIND_CYCLE_KEY = "mugenMahjongRedStartWindCycleIndex";
   // 新しい半荘を始める瞬間(＝savedMatchStateが無い時)だけ呼ぶ。現在のサイクル位置を読み、
-  // 今回使う起家(DEALER_SEAT)を決めたら、次回のためにサイクル位置を1つ進めて保存する
-  function pickAndAdvanceStartDealerSeat(){
+  // 今回使う起家(DEALER_SEAT)を決めたら、次回のためにサイクル位置を1つ進めて保存する。
+  // advance:false(表紙の裏の仮の局)は、位置を読むだけで進めない。表紙からルールを選んで始めた時に1つだけ進むようにするため
+  function pickAndAdvanceStartDealerSeat(advance){
     if(ruleConfig.duplicateEnabled) return "bottom"; // 複式MCR：自分はいつも東1局の東家から始める(サイクル位置は進めない)
     const cycle = activeSeats(START_WIND_DEALER_CYCLE); // 3人打ちは空けた席を抜いた3通りを回す
     let idx = 0;
@@ -2252,7 +2253,9 @@
       idx = raw === null ? 0 : ((parseInt(raw, 10) || 0) % cycle.length);
     } catch(e){}
     const seat = cycle[idx];
-    try { localStorage.setItem(START_WIND_CYCLE_KEY, String((idx + 1) % cycle.length)); } catch(e){}
+    if(advance){
+      try { localStorage.setItem(START_WIND_CYCLE_KEY, String((idx + 1) % cycle.length)); } catch(e){}
+    }
     return seat;
   }
 
@@ -3059,7 +3062,8 @@
     backBtn.addEventListener("click", () => { screen.style.display = "none"; });
   })();
 
-  let DEALER_SEAT = savedMatchState ? savedMatchState.dealerSeat : pickAndAdvanceStartDealerSeat(); // 親（局ごとにNEXT_SEATで交代しうる）
+  // ルールが未選択(表紙を出している＝裏の局は仮のもの)の時は、開始風のサイクル位置を進めない
+  let DEALER_SEAT = savedMatchState ? savedMatchState.dealerSeat : pickAndAdvanceStartDealerSeat(!!pendingRuleId); // 親（局ごとにNEXT_SEATで交代しうる）
   // 起家（＝東1局の親）は半荘を通じて固定。DEALER_SEATと違い連荘・親交代でも一切動かない
   const STARTING_DEALER_SEAT = savedMatchState ? savedMatchState.startingDealerSeat : DEALER_SEAT;
   // 半荘開始時刻（対局終了時のアナウンス「◯局◯分◯秒で終了なのだ」用）。
