@@ -9226,9 +9226,12 @@
   // 鳴いた後に役が付く見込み(役牌・断幺九・混一色・対々和・三色・一気通貫)がある時だけにする。鳴いて聴牌になる時は、
   // 見込みではなく本物の和了の判定で、待ちのどれかに役が付くかを確かめる。
   // 例外：山の残りが人数×3枚以下の終盤は、役がなくても鳴いて聴牌になるなら鳴く(仮聴牌。ノーテン罰符を避ける)。
+  // また、役の見込みがなくても、鳴いた後の手のドラ(表ドラ＋カンドラ＋赤＋抜きドラ)が2枚以上なら鳴いてよい。
   // 聴牌連荘のルールの親は、この終盤に聴牌になる鳴きを必ずする(子は今までどおりの確率)。
   // MCR-NEO(8点縛りの別の判断)は対象外(赤入り無限NEOも2026-11-24から1役必須になり対象)
   const CPU_CALL_LATE_WALL_PER_PLAYER = 3;
+  // 役の見込みがなくても、鳴いた後の手のドラ(表ドラ＋カンドラ＋赤＋抜きドラ)がこの枚数以上なら鳴いてよい
+  const CPU_CALL_DORA_MIN = 2;
   function cpuCallNeedsYaku(){
     return !ruleConfig.yakunashiWinEnabled && ruleConfig.scoreTableMode !== "mcr";
   }
@@ -9314,7 +9317,8 @@
     }
   }
   // 役なしで和了できないルールで、この鳴きをしてよいか。false：しない、"yaku"：役の見込みがある、
-  // "late"：終盤の仮聴牌、"lateDealer"：終盤の仮聴牌で聴牌連荘の親(必ず鳴く)
+  // "late"：終盤の仮聴牌、"lateDealer"：終盤の仮聴牌で聴牌連荘の親(必ず鳴く)、
+  // "dora"：役の見込みはないが、鳴いた後の手のドラが CPU_CALL_DORA_MIN 枚以上(聴牌でもそうでなくても)
   function cpuCallYakuCheck(seat, remaining, used, tile, type, beforeShanten, afterShanten){
     const called = used.concat([tile]);
     const lateTenpai = afterShanten === 0
@@ -9323,7 +9327,17 @@
     if(afterShanten === 0 && cpuCallTenpaiAfter(seat, remaining, used, tile, type, true)) return dealerPush ? "lateDealer" : "yaku";
     if(lateTenpai && cpuCallTenpaiAfter(seat, remaining, used, tile, type, false)) return dealerPush ? "lateDealer" : "late";
     if(afterShanten > 0 && cpuCallYakuProspect(seat, remaining, called, type)) return "yaku";
+    if(cpuCallDoraTotal(seat, remaining, called) >= CPU_CALL_DORA_MIN) return "dora";
     return false;
+  }
+  // 鳴いた後の手(手に残る牌・今回の鳴き・前からの鳴き面子・抜いた北)のドラの合計。
+  // 表ドラとカンドラ(今めくれている表示牌すべて)・赤・抜きドラを数える。裏ドラ(リーチドラ)は数えない。
+  // 抜いた北は和了の時(addDoraYaku)と同じく、抜きドラ1枚に加えて表示牌が指していればドラにも数える
+  function cpuCallDoraTotal(seat, remaining, called){
+    const meldTiles = melds[seat].flatMap(m => m.handTiles.concat(m.calledTile ? [m.calledTile] : [], m.addedTile ? [m.addedTile] : []));
+    const tiles = remaining.concat(called, meldTiles);
+    const nuki = nukiDora[seat] || [];
+    return countDoraDetail(tiles.concat(nuki)) + countAka(tiles) + nuki.length;
   }
 
   // CPUが他家の捨て牌にポン/カンを掛けるべきか。掛けた場合のシャンテン数が今より
