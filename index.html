@@ -9223,7 +9223,7 @@
   }
 
   // 役なしで和了できないルール(赤入り無限NEO・無限Original・Mリーグ2つ・WW2つ・3人打ちNEO・ザンリーグ)のCPUの鳴き(ポン・チー・明槓)は、
-  // 鳴いた後に役が付く見込み(役牌・断幺九・混一色・対々和・三色)がある時だけにする。鳴いて聴牌になる時は、
+  // 鳴いた後に役が付く見込み(役牌・断幺九・混一色・対々和・三色・一気通貫)がある時だけにする。鳴いて聴牌になる時は、
   // 見込みではなく本物の和了の判定で、待ちのどれかに役が付くかを確かめる。
   // 例外：山の残りが人数×3枚以下の終盤は、役がなくても鳴いて聴牌になるなら鳴く(仮聴牌。ノーテン罰符を避ける)。
   // 聴牌連荘のルールの親は、この終盤に聴牌になる鳴きを必ずする(子は今までどおりの確率)。
@@ -9270,6 +9270,20 @@
       } else if(others.every(x => (count[x + t0.num] || 0) >= 2 || sets.some(o => o.type !== "chi" && o.tiles[0].suit === x && o.tiles[0].num === t0.num))){
         return true;
       }
+    }
+    // 一気通貫：ある色の1〜9のうち7種以上が、手に残る牌か、その色の123・456・789のチーにあり、
+    // それ以外の鳴き面子が1つ以下(一気通貫の3面子のほかに入る面子は1つだけ)。同じ形のチーの2つ目は「それ以外」に数える
+    for(const x of numSuits){
+      const blocks = new Set();
+      let others = 0;
+      sets.forEach(st => {
+        const low = st.tiles.reduce((a, b) => (b.num < a.num ? b : a)).num;
+        if(st.type === "chi" && st.tiles[0].suit === x && [1, 4, 7].includes(low) && !blocks.has(low)) blocks.add(low);
+        else others++;
+      });
+      if(others > 1) continue;
+      const got = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(n => (count[x + n] || 0) > 0 || blocks.has(n - (n - 1) % 3)).length;
+      if(got + wild >= 7) return true;
     }
     return false;
   }
