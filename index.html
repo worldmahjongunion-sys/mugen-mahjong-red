@@ -4028,7 +4028,7 @@
   // 暗槓を開示しないルール(ruleConfig.ankanAllFaceDown：赤入り無限NEO・無限Original・MCR-NEO・複式MCR)は、
   // 局の途中は4枚とも伏せ、和了で手牌を開いた時だけ表にする(流局は伏せたまま)
   const ANKAN_ALL_FACE_DOWN = !!ruleConfig.ankanAllFaceDown;
-  let kyokuWinRevealed = false; // この局が和了で終わり、手牌を開いたか
+  let kyokuEndRevealed = false; // この局が和了・流局(荒牌平局/三家和)で終わり、手牌を開いたか
   function revealAllHands(){
     activeSeats(["top", "left", "right"]).forEach(renderCpuHandFaces);
     // gameEndedは呼び出し側で既にtrueにしてあるはずなので、ここでrenderMeldsを呼び直すと
@@ -4091,8 +4091,8 @@
         // して、何を槓したかを全員(自分・CPU)の暗槓で見せる。表向きの2枚には赤牌を優先して使う
         // (赤があれば赤が見える)。局が終わった時（和了・流局＝gameEnded）は、誰の暗槓も4枚とも
         // 表向きにして開示する。4枚とも席の向き(baseRot)のままなので、積む牌の厚みは使わない
-        // 暗槓を開示しないルール(ankanAllFaceDown)は局の途中は4枚とも伏せ、和了で手牌を開いた時だけ表にする(流局は伏せたまま)
-        const revealAll = ANKAN_ALL_FACE_DOWN ? (gameEnded && kyokuWinRevealed) : gameEnded;
+        // 暗槓を開示しないルール(ankanAllFaceDown)は局の途中は4枚とも伏せ、局が終わって手牌を開いた時(和了・流局とも)だけ表にする
+        const revealAll = ANKAN_ALL_FACE_DOWN ? (gameEnded && kyokuEndRevealed) : gameEnded;
         const rowBackCls = backClassByName[name] || "tile-back";
         const faceTiles = [...m.handTiles.filter(t => t.red), ...m.handTiles.filter(t => !t.red)];
         m.handTiles.slice(0, 4).forEach((t, i) => {
@@ -5776,7 +5776,7 @@
     kyokuNumber = snap.kyokuNumber;
     DEALER_SEAT = snap.dealerSeat;
     gameEnded = snap.gameEnded;
-    kyokuWinRevealed = false; // リプレイで局の始めに戻したら、暗槓はまた伏せる(ankanAllFaceDown)
+    kyokuEndRevealed = false; // リプレイで局の始めに戻したら、暗槓はまた伏せる(ankanAllFaceDown)
     lastDrawnTile = cloneTileRef(snap.lastDrawnTile, map);
     riichiDeclared = { ...snap.riichiDeclared };
     openRiichiDeclared = { ...(snap.openRiichiDeclared || { bottom:false, top:false, left:false, right:false }) };
@@ -10501,6 +10501,7 @@
     setTurnIndicator("");
     hideCallPrompt();
     renderMyHand(false);
+    kyokuEndRevealed = true; // ankanAllFaceDown：流局(荒牌平局)でも手牌を開く時は暗槓も表にする
     revealAllHands(); // 流局時も4人全員の手牌を公開する
     fitTileSize(); // 公開した牌の実寸に合わせて再計算し、自分の手牌がボタン行と被らないようにする
     // ruleConfig.tenpaiRenchanEnabled:trueのルール(無限Original等)は聴牌連荘：
@@ -10524,6 +10525,7 @@
     setTurnIndicator("");
     hideCallPrompt();
     renderMyHand(false);
+    kyokuEndRevealed = true; // ankanAllFaceDown：三家和による流局でも手牌を開く時は暗槓も表にする
     revealAllHands();
     fitTileSize();
     const renchan = ruleConfig.tenpaiRenchanEnabled && tenpaiSeats.includes(DEALER_SEAT);
@@ -10849,7 +10851,7 @@
     setTurnIndicator("");
     hideCallPrompt();
     renderMyHand(false);
-    kyokuWinRevealed = true; // ankanAllFaceDown：和了で手牌を開いた時だけ、暗槓も表にする
+    kyokuEndRevealed = true; // ankanAllFaceDown：和了で手牌を開いた時だけ、暗槓も表にする
     revealAllHands(); // 和了時も4人全員の手牌を公開する
     fitTileSize(); // 公開した牌の実寸に合わせて再計算し、自分の手牌がボタン行と被らないようにする
     proceedOrEndMatch(ruleConfig.renchanEnabled && winnerSeat === DEALER_SEAT, [winnerSeat], bustSeatThisHand); // 親の和了＝連荘、それ以外＝親交代(連荘のないルールは常に親交代)
@@ -10972,7 +10974,7 @@
     setTurnIndicator("");
     hideCallPrompt();
     renderMyHand(false);
-    kyokuWinRevealed = true; // ankanAllFaceDown：和了で手牌を開いた時だけ、暗槓も表にする
+    kyokuEndRevealed = true; // ankanAllFaceDown：和了で手牌を開いた時だけ、暗槓も表にする
     revealAllHands(); // 和了時も4人全員の手牌を公開する
     fitTileSize(); // 公開した牌の実寸に合わせて再計算し、自分の手牌がボタン行と被らないようにする
     // 親が和了者に含まれれば連荘(連荘のないルールは常に親交代)。multiRonHeadTakesAllは頭ハネで先の和了者が親の時だけ
