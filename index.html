@@ -4888,7 +4888,7 @@
     setDuplicateTurnSeat(callerSeat); // 複式MCR：鳴いた人の手番になる
     clearAllIppatsu(); // ポン・大明槓（鳴き）が成立した時点で一発は消える（誰の一発権であっても）
     if(type === "pon") playSfx(SFX.callPon); // 自分・CPU問わず、ポンが成立した瞬間に鳴らす
-    else if(type === "kan") playSfx(SFX.callKan); // 大明槓が成立した瞬間に鳴らす（自分・CPU問わず）
+    else if(type === "kan") playKanVoice(); // 大明槓が成立した瞬間に鳴らす（自分・CPU問わず）
     discards[discarderSeat].pop();
     // 鳴かれて消えた捨て牌は、実配列(discards)からは消しつつ、見た目だけその位置に影として残す
     // （鳴かれた牌がリーチ宣言牌だった場合はwasRiichiTileに記録し、影になっても横向き表示を引き継ぐ）
@@ -5090,7 +5090,7 @@
   function executeCpuAnkan(seat, tile, skipRob){
     if(!skipRob && tryKokushiAnkanRon(seat, tile, () => executeCpuAnkan(seat, tile, true))) return;
     clearAllIppatsu(); // 誰の暗槓であっても鳴きなので一発は消える（誰の一発権であっても）
-    playSfx(SFX.callKan); // CPUの暗槓が成立した瞬間に鳴らす
+    playKanVoice(); // CPUの暗槓が成立した瞬間に鳴らす
     const hand = hands[seat];
     const removed = [];
     for(let i = hand.length - 1; i >= 0 && removed.length < 4; i--){
@@ -5316,7 +5316,7 @@
   function executeAnkan(tile, skipRob){
     if(!skipRob && tryKokushiAnkanRon("bottom", tile, () => executeAnkan(tile, true))) return;
     clearAllIppatsu(); // 自分自身の暗槓でも鳴きなので一発は消える（リーチ後の暗槓も対象。誰の一発権であっても）
-    playSfx(SFX.callKan); // 自分の暗槓が成立した瞬間に鳴らす
+    playKanVoice(); // 自分の暗槓が成立した瞬間に鳴らす
     const removed = [];
     for(let i = myHandTiles.length - 1; i >= 0 && removed.length < 4; i--){
       if(myHandTiles[i].suit === tile.suit && myHandTiles[i].num === tile.num){
@@ -5504,7 +5504,7 @@
     if(!ruleConfig.multiRonEnabled && winners.length > 1) winners = [winners[0]];
     if(winners.length === 0) return false;
 
-    playSfx(SFX.callKan); // 加槓の発声はしている
+    playKanVoice(); // 加槓の発声はしている
     const idx = myHandTiles.indexOf(tile);
     if(idx >= 0) myHandTiles.splice(idx, 1); // 加槓しようとした牌は和了牌として他家へ渡る
     lastDrawnTile = null;
@@ -5528,7 +5528,7 @@
     let winners = findAllRonWinners(headBumpOrder(seat), tile).filter(w => w.result.yaku.some(y => y.name === "国士無双"));
     if(!ruleConfig.multiRonEnabled && winners.length > 1) winners = [winners[0]];
     if(winners.length === 0) return false;
-    playSfx(SFX.callKan); // 暗槓の発声はしている
+    playKanVoice(); // 暗槓の発声はしている
     const rob = { seat, tile, proceed };
     if(winners.some(w => w.seat === "bottom")){
       const selfWin = winners.find(w => w.seat === "bottom");
@@ -5555,7 +5555,7 @@
   function executeKakan(meldIdx, drawnTile){
     if(tryChankan(drawnTile)) return; // 槍槓されたら加槓は成立しない
     clearAllIppatsu(); // 既存meldの書き換えとはいえ加槓も鳴きなので一発は消える（誰の一発権であっても）
-    playSfx(SFX.callKan); // 自分の加槓が成立した瞬間に鳴らす
+    playKanVoice(); // 自分の加槓が成立した瞬間に鳴らす
     const meld = melds.bottom[meldIdx];
     const idx = myHandTiles.indexOf(drawnTile);
     if(idx >= 0) myHandTiles.splice(idx, 1);
@@ -9752,11 +9752,30 @@
       audio.play().catch(() => {}); // ファイル未配置・自動再生ブロック等は無音フォールバック
     } catch(e){}
   }
+  // 「カン」の発声。鳴らした時刻を覚えておき、すぐ後の和了の発声(嶺上開花・槍槓など)をカンの声の後に回す(playWinCall)。
+  // KAN_VOICE_WAIT_MS：カンの声を鳴らしてから、ツモ・ロンの声を鳴らせるまでの時間(ミリ秒)。聞いてみて調整する所はここだけ。
+  // 「カン」の音声ファイルは全体1.63秒だが、声そのものは約0.45秒で終わり、後ろは無音
+  const KAN_VOICE_WAIT_MS = 600;
+  let lastKanVoiceAt = -Infinity;
+  function playKanVoice(){
+    playSfx(SFX.callKan);
+    lastKanVoiceAt = Date.now();
+  }
   // 和了の発声。ruleConfig.winCallSpeechのあるルール(MCR系)は音声合成で「フー」と読み、それ以外は今までどおり
-  // 「ツモ」「ロン」の音声ファイルを鳴らす
+  // 「ツモ」「ロン」の音声ファイルを鳴らす。カンの声の直後(KAN_VOICE_WAIT_MS 以内)なら、その残りの時間だけ待ってから鳴らす
+  // (結果の画面は待たずにすぐ出す)。待っている間にリプレイなどで局が入れ替わったら(turnGeneration が進んだら)鳴らさない
   function playWinCall(isTsumo){
     if(DUP_SIM) return; // 裏卓は和了の発声をしない
     if(titleScreenShown()) return; // 表紙の裏のダミーの局では発声しない
+    const wait = lastKanVoiceAt + KAN_VOICE_WAIT_MS - Date.now();
+    if(wait > 0){
+      const gen = turnGeneration;
+      setTimeout(() => { if(gen === turnGeneration && !titleScreenShown()) playWinCallNow(isTsumo); }, wait);
+      return;
+    }
+    playWinCallNow(isTsumo);
+  }
+  function playWinCallNow(isTsumo){
     const file = isTsumo ? SFX.callTsumo : SFX.callRon;
     const speech = ruleConfig.winCallSpeech;
     if(speech) speakWinCall(speech, speech.noFileFallback ? () => {} : () => playSfx(file));
