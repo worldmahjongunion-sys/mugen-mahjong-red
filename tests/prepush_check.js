@@ -1,9 +1,12 @@
 // push 前の自動チェック（.githooks/pre-push から呼ばれる）
 //
 // 1. index.html の <script> を取り出して node --check で構文を確認する
-// 2. 回帰テスト tests/nadapon_regression.js を実ブラウザで走らせ、
+// 2. MCRの役判定の回帰 tests/mcr_points_regression.js（ブラウザなし、約1秒）で、
+//    正解の記録 tests/mcr_points_expected.json と突き合わせる（点数の上書きなし＝複式MCRの経路）
+// 3. 回帰テスト tests/nadapon_regression.js を実ブラウザで走らせ、
 //    正解の記録 tests/nadapon_expected.json と突き合わせる
-// どちらかが失敗したら終了コード 1 を返す（＝ push が止まる）。
+// どれかが失敗したら終了コード 1 を返す（＝ push が止まる）。
+// 複式MCRの通しの一致（tests/mcr_dup_baseline.js、約10分）は入れていない。手で流す方法は 麻雀アプリ_基準.md
 //
 // 使い方（リポジトリ直下で）:
 //   node tests/prepush_check.js                    # 作業フォルダの index.html を確認
@@ -22,6 +25,8 @@ const { spawn, spawnSync, execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '..');
 const EXPECTED = path.join(__dirname, 'nadapon_expected.json');
 const REGRESSION = path.join(__dirname, 'nadapon_regression.js');
+const MCR_REGRESSION = path.join(__dirname, 'mcr_points_regression.js');
+const MCR_EXPECTED = path.join(__dirname, 'mcr_points_expected.json');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
 
 const args = process.argv.slice(2);
@@ -33,7 +38,7 @@ function git(...a) { return execFileSync('git', a, { cwd: ROOT, maxBuffer: 64 * 
 // 同じコミットを同じテストで確認済みなら、2回目は省く（push 先が2つあるとフックが2回呼ばれるため）
 function cacheKey() {
   const h = crypto.createHash('sha1').update(rev);
-  for (const f of [__filename, REGRESSION, EXPECTED]) h.update(fs.readFileSync(f));
+  for (const f of [__filename, REGRESSION, EXPECTED, MCR_REGRESSION, MCR_EXPECTED]) h.update(fs.readFileSync(f));
   return h.digest('hex');
 }
 function cacheFile() { return path.resolve(ROOT, git('rev-parse', '--git-path', 'prepush-passed').toString().trim()); }
@@ -108,11 +113,21 @@ async function main() {
   const html = rev ? git('show', `${rev}:index.html`).toString('utf8') : fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mugen-prepush-'));
   try {
-    console.error(`[push前チェック] 1/2 構文確認（${rev ? rev.slice(0, 7) : '作業フォルダ'} の index.html）`);
+    console.error(`[push前チェック] 1/3 構文確認（${rev ? rev.slice(0, 7) : '作業フォルダ'} の index.html）`);
     if (!checkSyntax(html, tmp)) { console.error('[push前チェック] 失敗: index.html に構文エラーがある'); return 1; }
-    console.error('[push前チェック] 1/2 構文確認 OK');
+    console.error('[push前チェック] 1/3 構文確認 OK');
 
-    console.error('[push前チェック] 2/2 回帰テスト（3〜4分かかる）');
+    if (!update) {
+      console.error('[push前チェック] 2/3 MCRの役判定の回帰');
+      const htmlFile = path.join(tmp, 'index.html');
+      fs.writeFileSync(htmlFile, html);
+      const m = spawnSync(process.execPath, [MCR_REGRESSION, '--compare', MCR_EXPECTED, '--html', htmlFile], { cwd: ROOT, encoding: 'utf8' });
+      const last = (m.stdout || '').trim().split('\n').pop();
+      if (m.status !== 0) { console.error((m.stdout || '') + (m.stderr || '')); console.error('[push前チェック] 失敗: MCRの役判定の回帰が正解と違う'); return 1; }
+      console.error(`[push前チェック] 2/3 MCRの役判定の回帰 OK（${last}）`);
+    }
+
+    console.error('[push前チェック] 3/3 回帰テスト（3〜4分かかる）');
     try { require.resolve('playwright', { paths: [__dirname] }); }
     catch (e) { console.error('[push前チェック] 失敗: playwright が入っていない。リポジトリ直下で npm install を実行する'); return 1; }
     const server = await startServer(html);
@@ -130,7 +145,7 @@ async function main() {
     const expected = JSON.parse(fs.readFileSync(EXPECTED, 'utf8'));
     const diff = compare(expected, actual);
     if (diff) { console.error(`[push前チェック] 失敗: 回帰テスト ${expected.length}件中 ${diff}件が正解と違う`); return 1; }
-    console.error(`[push前チェック] 2/2 回帰テスト OK（${expected.length}件すべて一致）`);
+    console.error(`[push前チェック] 3/3 回帰テスト OK（${expected.length}件すべて一致）`);
     if (passedFile) fs.writeFileSync(passedFile, key + '\n');
     return 0;
   } finally {

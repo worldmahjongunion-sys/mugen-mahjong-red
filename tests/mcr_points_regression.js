@@ -8,13 +8,15 @@
 //   node tests/mcr_points_regression.js --compare <記録.json> [--points <上書き.json>]
 //      記録の手牌を今の index.html で判定し直して突き合わせる(違いがあれば終了コード1)。
 //      --points は今のモジュールの点を書き換えて試す時だけ(案の点数で何が変わるかを見る)
+//   --html <ファイル> を足すと、作業フォルダの index.html の代わりにそのファイルを判定する(push前のチェックが使う)
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const args = process.argv.slice(2);
 const PER_SIG = 2, ATTEMPTS = 300000;
 
 function loadModule(pointsFile){
-  const src = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const htmlFile = args.includes('--html') ? args[args.indexOf('--html') + 1] : path.join(ROOT, 'index.html');
+  const src = fs.readFileSync(htmlFile, 'utf8');
   const a = src.indexOf('// ==== MCR_YAKU_MODULE_BEGIN ===='), b = src.indexOf('// ==== MCR_YAKU_MODULE_END ====');
   if(a < 0 || b < 0) throw new Error('MCR_YAKU_MODULE の印が見つからない');
   const ctx = {}; vm.runInNewContext(src.slice(a, b) + '\nthis.MCR_YAKU = MCR_YAKU;', ctx);
