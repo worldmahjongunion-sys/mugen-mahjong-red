@@ -2302,6 +2302,8 @@
   //   totalKyoku: 何局で終わるか。8=東8局または南4局、16=東南西北の各4局(一荘戦)
   //   minWinPoints/maxWinPoints: scoreTableMode:"mcr"の和了に必要な点(8点縛り)と、和了点の上限
   //   seatChangeEnabled: 場風が変わるたび(4局ごと)にSEAT_CHANGE_TABLEで席替えをするか(MCR)
+  //   mcrPointOverrides: MCRの役の点を置き換える表 { 役名:点 }。null=公式の点(MCR_YAKUの表のまま)。
+  //     MCR-NEOだけが持つ(MCR_NEO_POINT_OVERRIDES)。複式MCRは公式の点のまま(null を明示)。役の判定とCPUの見積もりの両方が使う
   // 以下はMリーグ NEOで加えた設定
   //   startHandSize: 配牌の実牌の枚数(親はこれに最初のツモ1枚が加わる)。13が通常、Mリーグ NEOは12(少牌)
   //   almightyTileEnabled: 各自がオールマイティー牌(万能)を1枚、実牌とは別に持つか。万能は山から引かず、
@@ -2368,8 +2370,15 @@
     zanYakuEnabled:false, openRiichiYakumanPay:false, kokushiAnkanRonEnabled:false,
     scoreTableId:null, kyotakuToAnyWinner:false, multiRonHeadTakesAll:false, bustAtZero:false, tobiBonusPoints:10000,
     topOnlyYameChoice:false, chipEnabled:false, duplicateEnabled:false, ankanAllFaceDown:false, doubleWindPairFu:2,
-    dealerAlwaysRotates:false
+    dealerAlwaysRotates:false, mcrPointOverrides:null
   };
+  // MCR-NEOの役の点(公式の点から変えるものだけ。2026-12-14 案D)。出やすい役は下げ、出にくい役は上げる。
+  // 全不靠と組合龍の複合は、足し算(16＋16)にせず「全不靠・組合龍」の1つで24点
+  const MCR_NEO_POINT_OVERRIDES = Object.freeze({
+    "七対子":16, "清龍":12, "一色三歩高":12, "小三元":48, // 下げる(公式 24・16・16・64)
+    "全不靠":16, "組合龍":16, "三色三節高":12, "推不倒":12, "一色四節高":64, "一色四同順":64, "一色双龍会":88, // 上げる(公式 12・12・8・8・48・48・64)
+    "全不靠・組合龍":24 // 複合(公式は全不靠12＋組合龍12)
+  });
   // 本アプリ独自の役(赤入り無限NEOだけで使う)。ほかの日本麻雀ルールはdisabledYakuにこれを入れて、
   // 標準役・役満だけにする(ユーザー確認済み 2026-10-21)。「緑一色」は標準形だけ残し、
   // 七対子の4枚使いの形だけを外す
@@ -2518,6 +2527,7 @@
       scoreTableMode:"mcr", scoreTableKiriage:null, yakumanMultiplierEnabled:false, countedYakumanCapped:false,
       riichiEnabled:false, doraEnabled:false, furitenEnabled:false, renchanEnabled:false,
       totalKyoku:16, minWinPoints:8, maxWinPoints:88, seatChangeEnabled:true,
+      mcrPointOverrides:MCR_NEO_POINT_OVERRIDES, // MCR-NEOだけの役の点(2026-12-14)。複式MCRは下で null に戻す
       // 和了の発声はツモ・ロンとも「フー」。中国語の声が無い端末でも同じに聞こえるよう、日本語の声でカタカナを読ませる。
       // 読めない時は鳴らさない(「ロン」「ツモ」の音声ファイルは使わない)
       winCallSpeech:{ text:"フー", lang:"ja-JP", noFileFallback:true }
@@ -2569,6 +2579,7 @@
   RULESETS.find(r => r.id === "mcrFukushiki").ruleConfig = Object.assign({},
     RULESETS.find(r => r.id === "mcrNeo").ruleConfig,
     { duplicateEnabled:true, seatChangeEnabled:false,
+      mcrPointOverrides:null, // 複式MCRは公式の点のまま(MCR-NEOの点の見直しを引き継がない)
       multiRonEnabled:true }); // 段階3：同時和了(放銃者以外は全員和了できる。頭ハネ・三家和の流局なし)
 
   // ==================== 複式MCR：卓・席・チームの割り振り ====================
@@ -7933,6 +7944,8 @@
   //   和了の状況(省略時はfalse): isLastWall=山の最後の牌(ツモなら妙手回春・ロンなら海底撈月)
   //     isReplacement=槓の補充牌でツモ(槓上開花)  isRobbingKong=加槓の牌でロン(搶槓和)
   //     isLastCopy=場に3枚見えている牌の4枚目で和了(和絶張)
+  //   pointOverrides(省略時はnull＝公式の点): { 役名:点 } で、下の表(YAKU)の点を置き換える(MCR-NEOの点数の見直し)。
+  //     ここに "全不靠・組合龍" がある時だけ、全不靠と組合龍の複合(組合龍の9枚＋字牌5種)を、2つの役の代わりにこの1つで数える
   // 出力: 和了の形でなければ null。形なら { yaku:[{name, points, count}], total, shape }。
   //   count は同じ役が何回付いたか(幺九刻×2 など)で、points はその合計。
   //   読み方(面子の分け方・和了牌がどの面子に入ったか)を全部試し、不計を当てた後の合計が一番高いものを返す。
@@ -7993,6 +8006,9 @@
       "全帯五":     { points:16, excludes:["断幺", "無字"] },
       "三同刻":     { points:16, excludes:["双同刻"] },
       "三暗刻":     { points:16, excludes:["双暗刻"] },
+      // 全不靠・組合龍：全不靠と組合龍の複合を1つの役として数える時の項目(pointOverrides にこの名前がある時だけ付く)。
+      // 公式の点(全不靠12＋組合龍12)では使わない。不計は全不靠と同じものに、全不靠・組合龍そのものを足したもの
+      "全不靠・組合龍": { points:24, excludes:["全不靠", "組合龍", "五門斉", "不求人", "門前清", "単釣将"] },
       "全不靠":     { points:12, excludes:["五門斉", "不求人", "門前清", "単釣将"] },
       "組合龍":     { points:12, excludes:[] },
       "大于五":     { points:12, excludes:["無字"] },
@@ -8041,6 +8057,9 @@
       "単釣将":     { points:1, excludes:[] },
       "自摸":       { points:1, excludes:[] }
     };
+    // 役の点。evaluate を呼んでいる間だけ、入力の pointOverrides(MCR-NEO)を先に見る。無ければ上の表の点(公式・複式MCR)
+    let overrides = null;
+    const pt = n => (overrides && overrides[n] != null) ? overrides[n] : YAKU[n].points;
 
     function countsOf(list){ const c = new Array(34).fill(0); list.forEach(i => { c[i]++; }); return c; }
 
@@ -8191,7 +8210,7 @@
           const pick = CHOW_PAIR_ORDER.find(n => cand.includes(n));
           if(pick) out.push(pick);
         }
-        const pts = out.reduce((a, n) => a + YAKU[n].points, 0);
+        const pts = out.reduce((a, n) => a + pt(n), 0);
         if(!best || pts > best.pts) best = { out, pts };
       });
       if(best) return best.out;
@@ -8218,7 +8237,7 @@
       let best = null;
       eachTriple(ps.map((_, i) => i)).forEach(idx => {
         const f = pungTripleYaku(idx.map(i => ps[i]));
-        if(f && (!best || YAKU[f].points > YAKU[best.f].points)) best = { f, idx };
+        if(f && (!best || pt(f) > pt(best.f))) best = { f, idx };
       });
       if(best){
         const out = [best.f];
@@ -8325,6 +8344,8 @@
         return names;
       }
       if(h.shape === "honorsKnitted"){
+        // 全不靠と組合龍の複合：点の上書きに専用の項目がある時(MCR-NEO)は、その1つで数える(足し算にしない)
+        if(!h.allHonors && h.withStraight && overrides && overrides["全不靠・組合龍"] != null){ names.push("全不靠・組合龍"); return names; }
         names.push(h.allHonors ? "七星不靠" : "全不靠");
         if(h.withStraight) names.push("組合龍");
         return names;
@@ -8398,14 +8419,14 @@
     // 点の高い役から順に見て、先に残した役の不計に入っている役を外す。
     // 残った役は名前ごとにまとめ、回数(count)と点の合計(points)にする
     function applyExclusions(names){
-      const sorted = names.slice().sort((a, b) => YAKU[b].points - YAKU[a].points);
+      const sorted = names.slice().sort((a, b) => pt(b) - pt(a));
       const excluded = new Set();
       const kept = [];
       sorted.forEach(n => {
         if(excluded.has(n)) return;
         const same = kept.find(y => y.name === n);
-        if(same){ same.count++; same.points += YAKU[n].points; return; }
-        kept.push({ name:n, points:YAKU[n].points, count:1 });
+        if(same){ same.count++; same.points += pt(n); return; }
+        kept.push({ name:n, points:pt(n), count:1 });
         YAKU[n].excludes.forEach(x => excluded.add(x));
       });
       return kept;
@@ -8414,6 +8435,11 @@
     const shapePrefer = yaku => yaku.some(y => y.name === "一色三同順" || y.name === "三同刻");
 
     function evaluate(input){
+      const prev = overrides;
+      overrides = input.pointOverrides || null;
+      try { return evaluateReadings(input); } finally { overrides = prev; }
+    }
+    function evaluateReadings(input){
       const melds = input.melds || [];
       const hand = input.concealed.map(idxOf);
       const winTile = idxOf(input.winTile);
@@ -8489,7 +8515,7 @@
       readings.forEach(h => {
         Object.assign(h, situation);
         let yaku = applyExclusions(detect(h));
-        if(yaku.length === 0) yaku = [{ name:"無番和", points:YAKU["無番和"].points, count:1 }];
+        if(yaku.length === 0) yaku = [{ name:"無番和", points:pt("無番和"), count:1 }];
         const total = yaku.reduce((a, y) => a + y.points, 0);
         // 合計が同じ読み方なら、一色三同順・三同刻の付く方を選ぶ(参照実装と同じ。333444555 は一色三節高より一色三同順)
         const prefer = best && total === best.total && shapePrefer(yaku) && !shapePrefer(best.yaku);
@@ -8498,7 +8524,9 @@
       return best;
     }
 
-    return { evaluate, YAKU };
+    // pointOf(役名, 上書き)：その役の点(CPUの見積もりが、判定と同じ点を使うため)
+    const pointOf = (n, ov) => (ov && ov[n] != null) ? ov[n] : YAKU[n].points;
+    return { evaluate, pointOf, YAKU };
   })();
   // ==== MCR_YAKU_MODULE_END ====
 
@@ -8520,7 +8548,8 @@
         : !!currentDiscard && winTile === currentDiscard.tile && isLastTileState(currentDiscard.seat))
       : wall.length === 0);
     const r = MCR_YAKU.evaluate({ concealed, melds, winTile, isTsumo, seatWind: SEAT_WIND[seat], roundWind: ROUND_WIND,
-      isLastWall, isReplacement, isRobbingKong, isLastCopy: mcrVisibleCopies(winTile) === 3 });
+      isLastWall, isReplacement, isRobbingKong, isLastCopy: mcrVisibleCopies(winTile) === 3,
+      pointOverrides: ruleConfig.mcrPointOverrides }); // MCR-NEOだけの点(複式MCRはnull＝公式の点)
     if(!r) return null;
     return mcrBuildResult(seat, r.yaku, isTsumo);
   }
@@ -8897,8 +8926,11 @@
   const MCR_CPU_TERMINAL = i => i < 27 && (i % 9 === 0 || i % 9 === 8);
   // 筋の点の見積もり。counts=手の中の牌(34種の枚数)、sets=副露と暗槓({kind:"chow"|"pung"|"kong", tile:先頭の牌の番号, open})。
   // 返り値 { points, reach }。役が1つも見えない手は無番和(8点)なので届く手、1〜7点の役だけの手は届かない手として扱う。
-  // strict(鳴きの判断)の時は、順子の形の筋を「9枚のうち1枚まで足りない」に絞る
+  // strict(鳴きの判断)の時は、順子の形の筋を「9枚のうち1枚まで足りない」に絞る。
+  // 役の点は判定と同じ表から読む(mcrYakuPoint。MCR-NEOは見直し後の点、複式MCRは公式の点。下の説明の数字は公式の点)
+  function mcrYakuPoint(name){ return MCR_YAKU.pointOf(name, ruleConfig.mcrPointOverrides); }
   function mcrCpuEstimate(counts, sets, seatWind, roundWind, strict){
+    const P = mcrYakuPoint;
     const all = counts.slice();
     sets.forEach(s => {
       if(s.kind === "chow"){ all[s.tile]++; all[s.tile + 1]++; all[s.tile + 2]++; }
@@ -8913,20 +8945,20 @@
     // 字牌：箭刻2(2つで双箭刻6)・圏風刻2・門風刻2。対子は半分(1点)に見る
     let honor = 0;
     const dragonDone = [31, 32, 33].filter(done).length;
-    honor += dragonDone >= 2 ? 6 : dragonDone * 2;
-    [31, 32, 33].forEach(i => { if(!done(i) && counts[i] === 2) honor += 1; });
-    [26 + roundWind, 26 + seatWind].forEach(i => { if(done(i)) honor += 2; else if(counts[i] === 2) honor += 1; });
+    honor += dragonDone >= 2 ? P("双箭刻") : dragonDone * P("箭刻");
+    [31, 32, 33].forEach(i => { if(!done(i) && counts[i] === 2) honor += P("箭刻") / 2; });
+    [[26 + roundWind, "圏風刻"], [26 + seatWind, "門風刻"]].forEach(([i, n]) => { if(done(i)) honor += P(n); else if(counts[i] === 2) honor += P(n) / 2; });
     // 碰碰和6：順子の副露がなく、刻子2つ以上＋対子で5組に届く
     let pungs = 0;
     if(!hasChowMeld){
       const p = sets.length + counts.filter(c => c >= 3).length;
       const pairs = counts.filter(c => c === 2).length;
-      if(p >= 2 && p + pairs >= 5) pungs = 6;
+      if(p >= 2 && p + pairs >= 5) pungs = P("碰碰和");
     }
     // 全帯幺4：どの副露にも幺九牌があり、手の中の4〜6の牌が1枚以下
     const meldOutside = sets.every(s => s.kind === "chow" ? (s.tile % 9 === 0 || s.tile % 9 === 6) : (s.tile >= 27 || MCR_CPU_TERMINAL(s.tile)));
     const middle = counts.reduce((a, c, i) => a + (i < 27 && i % 9 >= 3 && i % 9 <= 5 ? c : 0), 0);
-    const outside = meldOutside && middle <= 1 ? 4 : 0;
+    const outside = meldOutside && middle <= 1 ? P("全帯幺") : 0;
     // 1色にまとめる：混一色6・清一色24。ほかの色の牌(手の中)が3枚以下で、副露がその色か字牌だけ
     let flush = 0;
     for(let k = 0; k < 3; k++){
@@ -8934,7 +8966,7 @@
       const off = [0, 1, 2].filter(j => j !== k).reduce((a, j) => a + suitTotal(j), 0);
       if(off > 3) continue;
       const honorsInHand = counts.slice(27).reduce((a, b) => a + b, 0);
-      const pts = !sets.some(s => s.tile >= 27) && honorsInHand <= 1 && off + honorsInHand <= 2 ? 24 : 6;
+      const pts = !sets.some(s => s.tile >= 27) && honorsInHand <= 1 && off + honorsInHand <= 2 ? P("清一色") : P("混一色");
       flush = Math.max(flush, pts);
     }
     // 順子の形：清龍16・三色三同順8・花龍8・三色三歩高6。9枚のうち2枚まで(strictは1枚まで)足りなくてよいが、
@@ -8951,19 +8983,22 @@
       return !thin && sets.length - used <= 1 && present >= (strict ? 8 : 7);
     };
     const PERMS = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+    // 見える形のうち一番高い点(点の高い形から順に見て、それより低い形は調べない。公式の点なら今までと同じ順)
     let chow = 0;
-    for(let k = 0; k < 3 && chow < 16; k++) if(pattern([k * 9, k * 9 + 3, k * 9 + 6])) chow = 16;
-    for(let r = 0; r < 7 && chow < 8; r++) if(pattern([r, 9 + r, 18 + r])) chow = 8;
-    PERMS.forEach(p => { if(chow < 8 && pattern([p[0] * 9, p[1] * 9 + 3, p[2] * 9 + 6])) chow = 8; });
-    for(let r = 0; r < 5 && chow < 6; r++) PERMS.forEach(p => { if(chow < 6 && pattern([p[0] * 9 + r, p[1] * 9 + r + 1, p[2] * 9 + r + 2])) chow = 6; });
+    const tryShape = (pts, test) => { if(chow < pts && test()) chow = pts; };
+    [["清龍", () => [0, 1, 2].some(k => pattern([k * 9, k * 9 + 3, k * 9 + 6]))],
+     ["三色三同順", () => [0, 1, 2, 3, 4, 5, 6].some(r => pattern([r, 9 + r, 18 + r]))],
+     ["花龍", () => PERMS.some(p => pattern([p[0] * 9, p[1] * 9 + 3, p[2] * 9 + 6]))],
+     ["三色三歩高", () => [0, 1, 2, 3, 4].some(r => PERMS.some(p => pattern([p[0] * 9 + r, p[1] * 9 + r + 1, p[2] * 9 + r + 2])))]]
+      .sort((a, b) => P(b[0]) - P(a[0])).forEach(([n, test]) => tryShape(P(n), test));
     // 五門斉6：萬・筒・索に2枚以上、風牌と三元牌に2枚以上ずつ
     const winds = all.slice(27, 31).reduce((a, b) => a + b, 0), dragons = all.slice(31).reduce((a, b) => a + b, 0);
-    const five = [0, 1, 2].every(k => suitTotal(k) >= 2) && winds >= 2 && dragons >= 2 ? 6 : 0;
+    const five = [0, 1, 2].every(k => suitTotal(k) >= 2) && winds >= 2 && dragons >= 2 ? P("五門斉") : 0;
     // 小さな役：門前清2・断幺2・無字1・欠一門1・全求人6(副露4つ)
-    const tanyao = all.every((c, i) => c === 0 || (i < 27 && !MCR_CPU_TERMINAL(i))) ? 2 : 0;
-    const noHonor = honorTotal === 0 ? 1 : 0;
-    const voided = [0, 1, 2].filter(k => suitTotal(k) === 0).length === 1 ? 1 : 0;
-    const small = (closed ? 2 : 0) + tanyao + (sets.filter(s => s.open).length === 4 ? 6 : 0);
+    const tanyao = all.every((c, i) => c === 0 || (i < 27 && !MCR_CPU_TERMINAL(i))) ? P("断幺") : 0;
+    const noHonor = honorTotal === 0 ? P("無字") : 0;
+    const voided = [0, 1, 2].filter(k => suitTotal(k) === 0).length === 1 ? P("欠一門") : 0;
+    const small = (closed ? P("門前清") : 0) + tanyao + (sets.filter(s => s.open).length === 4 ? P("全求人") : 0);
     const totals = [
       honor + pungs + outside + small + noHonor + voided,
       flush ? flush + honor + pungs + outside + small : 0,
@@ -8971,7 +9006,7 @@
       five ? five + honor + pungs + small : 0
     ];
     const points = Math.max(...totals);
-    if(points === 0) return { points: 8, reach: true }; // 役が1つも見えない：無番和
+    if(points === 0) return { points: P("無番和"), reach: true }; // 役が1つも見えない：無番和
     return { points, reach: points >= ruleConfig.minWinPoints };
   }
   // seatの副露(melds)を、見積もり用の {kind, tile, open} に直す。extraがあれば鳴いた後の面子として足す
