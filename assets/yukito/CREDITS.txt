@@ -1,0 +1,10 @@
+YUKITO TILE COLLECTION — 原作者・出典
+牌画制作・加工：YUKITO WORKS
+元フォント：I.Mahjong JP / 内木一郎（SyaoranHinata）
+https://github.com/SyaoranHinata/I.Mahjong
+制作基盤：GL-MahjongTile / Gutenberg Labo
+I.Mahjongの関連素材・作者情報：GL-Otomanopee / Das Ende der Wildnis / Gutenberg Labo、オープンソース画像 / Cangjie6
+https://commons.wikimedia.org/wiki/User:Cangjie6
+上流の個別画像の特定は未完了です。元フォントの公式資料も参照してください。
+制作工程：BASICは元フォントを基に加工（季節牌は承認済み生成デザインをトレース）。HIGH QUALITYはBASICを基に立体表現を追加。PURE WHITEはHIGH QUALITYの牌表面を純白化。
+LICENSE.txt は制作元ZIPに収録されていたライセンス文書をそのまま収録しています。

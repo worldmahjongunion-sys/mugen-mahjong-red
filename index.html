@@ -1500,6 +1500,15 @@
   .stats-back-btn:active{
     background:rgba(0,0,0,0.4);
   }
+  /* 牌画クレジット（表紙画面の「成績」ボタンの下）。YUKITO TILE COLLECTIONの利用条件に沿った任意表記 */
+  .credit-line{
+    margin:0;
+    text-align:center;
+    font-size:11px;
+    line-height:1.6;
+    opacity:0.55;
+    color:var(--text-light);
+  }
 
   /* ==================== スマホ縦向き（縦長・幅600px以下）だけの見た目 ====================
      PC・横向きには一切効かない。ここより上の指定はPC・横向きの見た目のまま残し、
@@ -1665,6 +1674,7 @@
   <div class="title-screen-rules" id="titleScreenRules"></div>
   <div class="title-screen-message" id="titleScreenMessage"></div>
   <button type="button" class="title-screen-stats-btn" id="statsOpenBtn">成績</button>
+  <p class="credit-line" id="creditLineTitle">牌画提供：YUKITO WORKS</p>
 </div>
 
 <!-- 成績画面。表紙の「成績」ボタンでJSがdisplay:flexにする（中身は月別成績表からJSで生成） -->
