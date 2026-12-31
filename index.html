@@ -434,13 +434,6 @@
     display:block;
   }
   .tile.man{ color:var(--man); }
-  /* 花牌(ザンリーグ)の「花」の字と、白ポッチの点。絵の真ん中に重ねる(鳴き牌などで向きが変わっても真ん中のまま) */
-  .tile .flower-mark{ position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); z-index:1;
-    width:calc(var(--tile-w) * 0.62); height:calc(var(--tile-w) * 0.62); border-radius:50%;
-    background:rgba(255,255,255,0.92); border:1.5px solid #C23B3B; color:#C23B3B;
-    font-size:calc(var(--tile-w) * 0.42); font-weight:bold; line-height:1; display:flex; align-items:center; justify-content:center; pointer-events:none; }
-  .tile .pochi-dot{ position:absolute; left:50%; top:50%; transform:translate(-50%, -50%); z-index:1;
-    width:calc(var(--tile-w) * 0.24); height:calc(var(--tile-w) * 0.24); border-radius:50%; background:#C23B3B; pointer-events:none; }
   .tile.red-five{ box-shadow:0 0 0 1px rgba(194,59,59,0.7), 0 2px 0 rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.8); }
   .tile.pin{ color:var(--pin); }
   .tile.sou{ color:var(--sou); }
@@ -2086,6 +2079,9 @@
   const WIND_IMAGE = { 1:"ji1", 2:"ji2", 3:"ji3", 4:"ji4" };
   const DRAGON_IMAGE = { 1:"ji6", 2:"ji5", 3:"ji7" }; // 白と發が入れ替わっている点に注意
   const RED_FIVE_IMAGE = { man:"aka3", pin:"aka1", sou:"aka2" }; // man/pin/souの順ではない
+  // ザンリーグの花牌4枚(tile.flowerIndex、0〜3)の絵。梅・蘭・菊・竹の順
+  const FLOWER_IMAGE = ["flower_plum", "flower_orchid", "flower_chrysanthemum", "flower_bamboo"];
+  const HAKU_DOT_IMAGE = "haku_dot"; // ザンリーグの白ポッチの絵
 
   function tileImageName(suit, num, isRed){
     if(isRed && (suit === "man" || suit === "pin" || suit === "sou") && num === 5){
@@ -2096,15 +2092,20 @@
     return suit + num; // man/pin/sou の通常牌
   }
 
-  // src(牌そのもの。省略可)が花牌なら赤五萬の絵に「花」の字を、白ポッチなら小さな点を重ねる
+  // src(牌そのもの。省略可)が花牌なら梅蘭菊竹の絵(flowerIndexで選ぶ)、白ポッチなら白ポッチの絵にする
   function tileEl(suit, num, cls, isRed, src){
     const div = document.createElement("div");
     div.className = "tile " + cls + (isRed ? " red-five" : "");
-    const imgName = tileImageName(suit, num, isRed);
+    let imgName;
+    if(src && src.flower){
+      imgName = FLOWER_IMAGE[src.flowerIndex] || FLOWER_IMAGE[0];
+    } else if(src && src.pochi){
+      imgName = HAKU_DOT_IMAGE;
+    } else {
+      imgName = tileImageName(suit, num, isRed);
+    }
     // 裏卓(DUP_SIM)は画面に出さないので牌の絵を付けない(画像を読みに行かない＝外部ファイルを読まない)
-    div.innerHTML = (DUP_SIM ? "" : `<img src="images/tiles/${imgName}.png">`)
-      + (src && src.flower ? `<span class="flower-mark">花</span>` : "")
-      + (src && src.pochi ? `<span class="pochi-dot"></span>` : "");
+    div.innerHTML = (DUP_SIM ? "" : `<img src="images/tiles/${imgName}.png">`);
     return div;
   }
 
@@ -2137,6 +2138,8 @@
     });
     for(let n = 1; n <= 4; n++) names.add(tileImageName("wind", n, false));
     for(let n = 1; n <= 3; n++) names.add(tileImageName("dragon", n, false));
+    FLOWER_IMAGE.forEach(name => names.add(name)); // ザンリーグの花牌(梅蘭菊竹)
+    names.add(HAKU_DOT_IMAGE); // ザンリーグの白ポッチ
     names.forEach(name => {
       const img = new Image();
       img.src = `images/tiles/${name}.png`;
@@ -2188,8 +2191,8 @@
         wall.push(tile);
       }
     });
-    // 花牌(ザンリーグ)：五萬を赤く塗ったもの。萬子の五は花牌にだけ使う(tile.flower)
-    for(let i = 0; i < ruleConfig.flowerTileCount; i++) wall.push({ suit:"man", num:5, red:true, flower:true });
+    // 花牌(ザンリーグ)：萬子の五は花牌にだけ使う(tile.flower)。flowerIndex(0〜3)で梅・蘭・菊・竹の絵を選ぶ
+    for(let i = 0; i < ruleConfig.flowerTileCount; i++) wall.push({ suit:"man", num:5, red:true, flower:true, flowerIndex:i });
     return wall; // 34種類 × 4枚 = 136枚(3人打ちは27種類 × 4枚 = 108枚、ザンリーグは花牌4枚を足して112枚)
   }
 
