@@ -435,6 +435,8 @@
   }
   .tile.man{ color:var(--man); }
   .tile.red-five{ box-shadow:0 0 0 1px rgba(194,59,59,0.7), 0 2px 0 rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.8); }
+  /* 金五(赤入り無限NEO・3人打ちNEOの赤五を金五に差し替えた時の絵)。赤五と同じ縁取りを金色にする */
+  .tile.gold-five{ box-shadow:0 0 0 1px rgba(201,162,39,0.8), 0 2px 0 rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.8); }
   .tile.pin{ color:var(--pin); }
   .tile.sou{ color:var(--sou); }
   .tile.wind{ color:var(--honor-wind); }
@@ -2079,30 +2081,33 @@
   const WIND_IMAGE = { 1:"ji1", 2:"ji2", 3:"ji3", 4:"ji4" };
   const DRAGON_IMAGE = { 1:"ji6", 2:"ji5", 3:"ji7" }; // 白と發が入れ替わっている点に注意
   const RED_FIVE_IMAGE = { man:"aka3", pin:"aka1", sou:"aka2" }; // man/pin/souの順ではない
+  const GOLD_FIVE_IMAGE = { man:"gold_man5", pin:"gold_pin5", sou:"gold_sou5" };
   // ザンリーグの花牌4枚(tile.flowerIndex、0〜3)の絵。梅・蘭・菊・竹の順
   const FLOWER_IMAGE = ["flower_plum", "flower_orchid", "flower_chrysanthemum", "flower_bamboo"];
   const HAKU_DOT_IMAGE = "haku_dot"; // ザンリーグの白ポッチの絵
 
-  function tileImageName(suit, num, isRed){
+  function tileImageName(suit, num, isRed, isGold){
     if(isRed && (suit === "man" || suit === "pin" || suit === "sou") && num === 5){
-      return RED_FIVE_IMAGE[suit];
+      return isGold ? GOLD_FIVE_IMAGE[suit] : RED_FIVE_IMAGE[suit];
     }
     if(suit === "wind") return WIND_IMAGE[num];
     if(suit === "dragon") return DRAGON_IMAGE[num];
     return suit + num; // man/pin/sou の通常牌
   }
 
-  // src(牌そのもの。省略可)が花牌なら梅蘭菊竹の絵(flowerIndexで選ぶ)、白ポッチなら白ポッチの絵にする
+  // src(牌そのもの。省略可)が花牌なら梅蘭菊竹の絵(flowerIndexで選ぶ)、白ポッチなら白ポッチの絵、
+  // 金五(gold)なら金五の絵にする
   function tileEl(suit, num, cls, isRed, src){
+    const isGold = !!(src && src.gold);
     const div = document.createElement("div");
-    div.className = "tile " + cls + (isRed ? " red-five" : "");
+    div.className = "tile " + cls + (isGold ? " gold-five" : (isRed ? " red-five" : ""));
     let imgName;
     if(src && src.flower){
       imgName = FLOWER_IMAGE[src.flowerIndex] || FLOWER_IMAGE[0];
     } else if(src && src.pochi){
       imgName = HAKU_DOT_IMAGE;
     } else {
-      imgName = tileImageName(suit, num, isRed);
+      imgName = tileImageName(suit, num, isRed, isGold);
     }
     // 裏卓(DUP_SIM)は画面に出さないので牌の絵を付けない(画像を読みに行かない＝外部ファイルを読まない)
     div.innerHTML = (DUP_SIM ? "" : `<img src="images/tiles/${imgName}.png">`);
@@ -2131,6 +2136,8 @@
     ["man", "pin", "sou"].forEach(suit => {
       for(let n = 1; n <= 9; n++) names.add(tileImageName(suit, n, false));
       names.add(tileImageName(suit, 5, true));
+      names.add(tileImageName(suit, 5, true, true)); // 金五(赤入り無限NEO・3人打ちNEO)。ruleConfig確定前のここでは
+      // どちらを使うか分からないので両方読んでおく
     });
     for(let n = 1; n <= 4; n++) names.add(tileImageName("wind", n, false));
     for(let n = 1; n <= 3; n++) names.add(tileImageName("dragon", n, false));
@@ -2182,6 +2189,7 @@
         // redFivesAll(ザンリーグ)は筒子・索子の5を4枚とも赤にする
         if(ruleConfig.akaDoraEnabled && t.num === 5 && (t.suit === "man" || t.suit === "pin" || t.suit === "sou") && (i === 0 || ruleConfig.redFivesAll)){
           tile.red = true;
+          if(ruleConfig.goldFivesEnabled) tile.gold = true; // 絵だけ金五(gold_man5等)にする。判定・点数は赤のまま
         }
         // 白ポッチ(ザンリーグ)：白の1枚に印を付ける(tile.pochi)
         if(ruleConfig.whitePochiEnabled && t.suit === "dragon" && t.num === 1 && i === 0) tile.pochi = true;
@@ -2276,6 +2284,9 @@
   //   akaDoraEnabled: 赤ドラを生成するか
   //   akaHanEnabled: 赤牌を1枚1翻(ドラと同じ)で数えるか。true=Mリーグ系(別払いなし)。
   //     false=赤1枚につき別払い(ご祝儀、役ありは1人2,000点・役無しは1,000点)。赤の無いルールは関係しない
+  //   goldFivesEnabled: akaDoraEnabledの5を赤ではなく金(tile.gold、絵はgold_man5/gold_pin5/gold_sou5)に
+  //     するか。赤入り無限NEO・3人打ちNEOがtrue(2026-12-31、画面上の「赤」の文字・点数計算は変えない)。
+  //     ザンリーグは3人打ちNEOを継承するがfalseに戻し、今までどおり赤のまま(flowerの赤五萬は別扱いで対象外)
   //   startingPoints/returnPoints: 開始点・返し点
   //   umaMode: "ukiCount"(NEO、浮き人数で3パターン切替+オカ) / "fixed"(Original、着順固定・オカ無し)
   //   fixedUmaTable: umaMode:"fixed"の時に使う[1位,2位,3位,4位]の順位点
@@ -2376,7 +2387,7 @@
     akaHanEnabled:false, winCallSpeech:null, emptySeat:null, manzuTerminalsOnly:false, chiEnabled:true,
     ukiUmaTable:null, okaPoints:20000, ukiInclusive:false, leftoverKyotakuToTop:false,
     kitaNukiEnabled:false, kitaRinshanKaihouEnabled:false, riichiRonForced:false,
-    redFivesAll:false, flowerTileCount:0, whitePochiEnabled:false,
+    redFivesAll:false, flowerTileCount:0, whitePochiEnabled:false, goldFivesEnabled:false,
     zanYakuEnabled:false, openRiichiYakumanPay:false, kokushiAnkanRonEnabled:false,
     scoreTableId:null, kyotakuToAnyWinner:false, multiRonHeadTakesAll:false, bustAtZero:false, tobiBonusPoints:10000,
     topOnlyYameChoice:false, chipEnabled:false, duplicateEnabled:false, ankanAllFaceDown:false, doubleWindPairFu:2,
@@ -2410,7 +2421,7 @@
       disabledYaku:[], // 独自役も全部使う
       chiitoitsuStandardYakuStack:false,
       tenchihouEnabled:true,
-      akaDoraEnabled:true,
+      akaDoraEnabled:true, goldFivesEnabled:true, // 赤五→金五(萬筒索)。3人打ちNEOも引き継ぐ(2026-12-31)
       startingPoints:35000, returnPoints:40000,
       umaMode:"ukiCount", fixedUmaTable:null,
       honbaRonBonus:1500, honbaTsumoBonusPerSeat:500,
@@ -2570,7 +2581,7 @@
   // トップの時だけのアガリやめ・聴牌やめ。チップなどは後の段階で入れる
   RULESETS.find(r => r.id === "zanLeague").ruleConfig = Object.assign({},
     RULESETS.find(r => r.id === "sanninNeo").ruleConfig,
-    { redFivesAll:true, flowerTileCount:4, whitePochiEnabled:true, kitaNukiEnabled:false,
+    { redFivesAll:true, flowerTileCount:4, whitePochiEnabled:true, goldFivesEnabled:false, kitaNukiEnabled:false, // ザンリーグは金五にせず今までどおり赤のまま
       totalKyoku:6, startingPoints:50000, returnPoints:50000, earlyEndOnOver70000:false,
       scoreTableMode:"lookup", scoreTableId:"zan", countedYakumanCapped:false, yakumanMultiplierEnabled:false, akaHanEnabled:true,
       honbaRonBonus:1000, honbaTsumoBonusPerSeat:1000, notenPenaltyMode:"pool", notenPenaltyPool:2000,
