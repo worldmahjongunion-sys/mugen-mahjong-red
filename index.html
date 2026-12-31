@@ -2109,18 +2109,14 @@
     return div;
   }
 
-  // オールマイティー牌(万能)の絵。画像ファイルは無いので、牌の画像と同じ縦横比のSVGをその場で作る
-  // (imgにしておくと、applyMeldRotationで普通の牌と同じように向きを変えられる)
-  const ALMIGHTY_TILE_SRC = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 73 100">'
-    + '<rect x="5" y="5" width="63" height="90" rx="7" fill="#FFF3C4" stroke="#C9A227" stroke-width="5"/>'
-    + '<text x="36.5" y="45" font-size="31" font-weight="bold" text-anchor="middle" fill="#9A6B00" font-family="sans-serif">万</text>'
-    + '<text x="36.5" y="80" font-size="31" font-weight="bold" text-anchor="middle" fill="#9A6B00" font-family="sans-serif">能</text>'
-    + '</svg>');
-  function almightyTileEl(cls){
+  // オールマイティー牌(万能、MリーグNEO)の絵。自風(SEAT_WINDは1=東〜4=北)に応じて
+  // 東=春・南=夏・西=秋・北=冬の絵にする(結果パネルの「万能→」の文字表示自体は変えない)
+  const ALMIGHTY_WIND_IMAGE = { 1:"flower_spring", 2:"flower_summer", 3:"flower_autumn", 4:"flower_winter" };
+  function almightyTileEl(cls, seat){
     const div = document.createElement("div");
     div.className = "tile almighty" + (cls ? " " + cls : "");
-    div.innerHTML = `<img src="${ALMIGHTY_TILE_SRC}" alt="万能">`;
+    const imgName = ALMIGHTY_WIND_IMAGE[SEAT_WIND[seat]];
+    div.innerHTML = `<img src="images/tiles/${imgName}.png" alt="万能">`;
     return div;
   }
 
@@ -2140,6 +2136,7 @@
     for(let n = 1; n <= 3; n++) names.add(tileImageName("dragon", n, false));
     FLOWER_IMAGE.forEach(name => names.add(name)); // ザンリーグの花牌(梅蘭菊竹)
     names.add(HAKU_DOT_IMAGE); // ザンリーグの白ポッチ
+    Object.values(ALMIGHTY_WIND_IMAGE).forEach(name => names.add(name)); // MリーグNEOの万能牌(春夏秋冬)
     names.forEach(name => {
       const img = new Image();
       img.src = `images/tiles/${name}.png`;
@@ -3804,7 +3801,7 @@
     });
 
     // オールマイティー牌(万能)：手牌の右端(ツモ枠の左)に固定で置く。打牌・鳴きには使えないので押せない
-    if(HAS_ALMIGHTY) handMineEl.appendChild(almightyTileEl());
+    if(HAS_ALMIGHTY) handMineEl.appendChild(almightyTileEl(null, "bottom"));
 
     // ツモ枠は常に同じ幅を確保する（自摸っていない間は透明なプレースホルダーを置き、手牌全体の幅が変わってズレないようにする）
     if(lastDrawnTile){
@@ -4029,7 +4026,7 @@
     // オールマイティー牌(万能)：自分の手牌と同じく、手牌の端のツモ枠の隣に置く
     let almightyEl = null;
     if(HAS_ALMIGHTY){
-      almightyEl = almightyTileEl();
+      almightyEl = almightyTileEl(null, name);
       applyMeldRotation(almightyEl, rotationDeg);
     }
 
